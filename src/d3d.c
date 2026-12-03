@@ -8,7 +8,7 @@
 #include "scale.h"
 #include <d3d9.h>
 
-static const XSHARED *r_x;
+static const SHARED *r_shared;
 static IDirect3DDevice9Ex *r_dev;
 static IDirect3DTexture9 *r_tex;
 static IDirect3DPixelShader9 *r_ps;
@@ -33,7 +33,7 @@ void D3DRelease(void)
     r_dev = NULL;
 }
 
-BOOL D3DInit(HWND cover, const XSHARED *x)
+BOOL D3DInit(HWND cover, const SHARED *shared)
 {
     HRESULT (WINAPI *create)(UINT, IDirect3D9Ex **);
     HMODULE m = LoadLibraryA("d3d9.dll");
@@ -42,7 +42,7 @@ BOOL D3DInit(HWND cover, const XSHARED *x)
     HMONITOR mon = MonitorFromWindow(cover, MONITOR_DEFAULTTONEAREST);
     UINT a, n, adapter = D3DADAPTER_DEFAULT;
     HRESULT hr;
-    r_x = x;
+    r_shared = shared;
     create = m ? (void *)GetProcAddress(m, "Direct3DCreate9Ex") : NULL;
     if (!create || FAILED(create(D3D_SDK_VERSION, &d3d)))
         return FALSE;
@@ -66,12 +66,12 @@ BOOL D3DInit(HWND cover, const XSHARED *x)
         r_dev = NULL;
         return FALSE;
     }
-    if (FAILED(IDirect3DDevice9Ex_CreateTexture(r_dev, x->sw, x->sh, 1, D3DUSAGE_DYNAMIC,
+    if (FAILED(IDirect3DDevice9Ex_CreateTexture(r_dev, shared->sw, shared->sh, 1, D3DUSAGE_DYNAMIC,
                                                 D3DFMT_X8R8G8B8, D3DPOOL_DEFAULT, &r_tex, NULL))) {
         D3DRelease();
         return FALSE;
     }
-    if (x->mode == MODE_CRT)
+    if (shared->mode == MODE_CRT)
         r_ps = LoadShader("CRT");
     if (!r_ps)
         r_ps = LoadShader("BICUBIC");
@@ -87,14 +87,14 @@ BOOL D3DPresent(const void *bits)
     LONG x, y;
     int i;
     /* -0.5: pixel centres on texel centres */
-    float l = (float)r_x->dest.left - 0.5f, t = (float)r_x->dest.top - 0.5f;
-    float r = (float)r_x->dest.right - 0.5f, b = (float)r_x->dest.bottom - 0.5f;
+    float l = (float)r_shared->dest.left - 0.5f, t = (float)r_shared->dest.top - 0.5f;
+    float r = (float)r_shared->dest.right - 0.5f, b = (float)r_shared->dest.bottom - 0.5f;
     if (FAILED(IDirect3DTexture9_LockRect(r_tex, 0, &lr, NULL, D3DLOCK_DISCARD)))
         return FALSE;
-    for (y = 0; y < r_x->sh; y++) {
-        const DWORD *s = (const DWORD *)bits + y * r_x->sw;
+    for (y = 0; y < r_shared->sh; y++) {
+        const DWORD *s = (const DWORD *)bits + y * r_shared->sw;
         DWORD *d = (DWORD *)((BYTE *)lr.pBits + y * lr.Pitch);
-        for (x = 0; x < r_x->sw; x++)
+        for (x = 0; x < r_shared->sw; x++)
             d[x] = s[x];
     }
     IDirect3DTexture9_UnlockRect(r_tex, 0);
@@ -116,12 +116,12 @@ BOOL D3DPresent(const void *bits)
         if (r_ps) {
             /* c0: 1/w, 1/h, w, h of the stage; c1: picture size on screen */
             float c[8];
-            c[0] = 1.0f / (float)r_x->sw;
-            c[1] = 1.0f / (float)r_x->sh;
-            c[2] = (float)r_x->sw;
-            c[3] = (float)r_x->sh;
-            c[4] = (float)(r_x->dest.right - r_x->dest.left);
-            c[5] = (float)(r_x->dest.bottom - r_x->dest.top);
+            c[0] = 1.0f / (float)r_shared->sw;
+            c[1] = 1.0f / (float)r_shared->sh;
+            c[2] = (float)r_shared->sw;
+            c[3] = (float)r_shared->sh;
+            c[4] = (float)(r_shared->dest.right - r_shared->dest.left);
+            c[5] = (float)(r_shared->dest.bottom - r_shared->dest.top);
             c[6] = c[7] = 0.0f;
             IDirect3DDevice9Ex_SetPixelShader(r_dev, r_ps);
             IDirect3DDevice9Ex_SetPixelShaderConstantF(r_dev, 0, c, 2);

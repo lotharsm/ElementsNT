@@ -1,7 +1,7 @@
 // "crt": looks like a CRT monitor. Per scanline a Gaussian beam, wider for
 // bright lines; slightly sharper than bilinear along the line; an aperture
 // grille of RGB stripes, one screen pixel each. Blended in linear light
-// (gamma 2). Compiled for ps_2_0 by build.bat (fxc), used by render.c.
+// (gamma 2). Compiled for ps_2_0 by build.bat (fxc), used by d3d.c.
 
 sampler2D s : register(s0);     // the stage, bilinear, clamped
 float4 size : register(c0);     // 1/w, 1/h, w, h of the stage
@@ -17,7 +17,7 @@ float3 Lin(float2 t)
 float3 Beam(float d, float3 rgb)
 {
     float3 x = d / (0.28 + 0.2 * rgb);
-    return exp2(-0.7213 * x * x);   // exp(-x*x/2)
+    return exp2(-0.7213 * x * x);   // 0.7213 = 1/(2 ln 2): exp2(-0.7213 x^2) = exp(-x^2/2)
 }
 
 float4 main(float2 uv : TEXCOORD0) : COLOR0

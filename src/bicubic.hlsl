@@ -1,5 +1,5 @@
 // "smooth": Catmull-Rom bicubic scaling in 9 bilinear taps.
-// Compiled for ps_2_0 by build.bat (fxc), used by render.c.
+// Compiled for ps_2_0 by build.bat (fxc), used by d3d.c.
 
 sampler2D s : register(s0);     // the stage, bilinear, clamped
 float4 size : register(c0);     // 1/w, 1/h, w, h of the stage

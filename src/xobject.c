@@ -105,7 +105,7 @@ DWORD WINAPI ThunkCallFixed32(DWORD argc, const BYTE *argv, DWORD callbacks,
         return ((DWORD (WINAPI *)(DWORD, DWORD))proc)(callbacks, me);
     case 2:
         return ((DWORD (WINAPI *)(DWORD, DWORD, DWORD, DWORD))proc)(
-            *(const DWORD *)(argv + 2), *(const DWORD *)(argv + 8), callbacks, me);
+            *(const DWORD *)(argv + 2), *(const DWORD *)(argv + 6 + 2), callbacks, me);
     }
     return 0;
 }

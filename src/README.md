@@ -52,7 +52,8 @@ and the other stays idle.
   colour: Direct3D 9Ex with a bicubic (Catmull-Rom) or CRT pixel shader,
   bilinear without pixel shader 2.0, or GDI. Mouse input is mapped back to
   stage coordinates. If Direct3D fails during play, the helper carries on
-  with GDI; it starts anew when Director recreates its stage window. If the
+  with GDI; when Director recreates its stage window, a new helper starts
+  and tries Direct3D again. If the
   helper can't start or dies, the X32 switches the display to 640x480 at
   256 colours, as in `switch` mode.
 - **256 colours.** The game draws with Windows' 8-bit emulation
@@ -108,14 +109,14 @@ location and the five bytes of the call there to `projectors.h`.
 
 | File | Purpose |
 |---|---|
-| `main.c` | `DllMain`, display mode setting, 8-bit relaunch, `switch` mode |
+| `dllmain.c` | `DllMain`, display mode setting, 8-bit relaunch, `switch` mode |
 | `projectors.h` | The known projectors: timestamp, CRC32, NT-check location and call bytes |
 | `projector.c` | Recognises the projector, patches its NT check |
 | `hooks.c` | Import hooks for all modes: `LoadLibraryA`, palette repaint, free disk space |
 | `xobject.c` | The ten `xobglu32.dll` entry points and the built-in PUTCURS XObject |
 | `scale.c` | `smooth`, `crt`, `native`: game side (helper start, input mapping, fallback to `switch`) |
 | `helper.c` | ... the helper process: window, GDI scaling, mouse input |
-| `render.c` | ... Direct3D scaling in the helper |
+| `d3d.c` | ... Direct3D scaling in the helper |
 | `bicubic.hlsl`, `crt.hlsl` | Pixel shaders of `smooth` and `crt`, compiled by `build.bat` |
 | `elementsnt.h`, `scale.h` | Shared declarations |
 | `xmethtable.bin` | PUTCURS method table, copied from the original |

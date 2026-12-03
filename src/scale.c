@@ -3,16 +3,17 @@
  * resolution and show the stage scaled to the largest centred rectangle of
  * its shape (4:3 for 640x480).
  *
- * Until a fallback (below), only Director's colour-depth requests reach
- * Windows. With the 8-bit emulation layer (main.c) palette effects look as
- * on real 256-colour hardware.
+ * Until a fallback (below), Hook_ChangeDisplaySettings(Ex)A let only
+ * Director's colour-depth changes reach Windows, never the resolution. With
+ * the 8-bit emulation layer (dllmain.c) palette effects look as on real
+ * 256-colour hardware.
  *
  * The scaling runs in a helper process (helper.c) that stays in true colour.
  * Here the drawing hooks tell it when the stage changed, SetCursor passes
  * Director's cursor on to it, and GetCursorPos, SetGameCursorPos (PUTCURS),
  * WindowFromPoint and msg.pt are mapped so Lingo sees stage coordinates.
- * Both share one XSHARED block. Needs Windows 10 1703 or newer (per-monitor
- * DPI v2); otherwise main.c switches the display instead, as
+ * Both share one SHARED block. Needs Windows 10 1703 or newer (per-monitor
+ * DPI v2); otherwise dllmain.c switches the display instead, as
  * FallbackIfPending does here if the helper can't run.
  */
 #include "elementsnt.h"
@@ -20,7 +21,7 @@
 
 DPICTX (WINAPI *p_SetThreadDpiAwarenessContext)(DPICTX);
 
-BOOL ResolveDpiApis(void)
+BOOL HasPerMonitorDpiV2(void)
 {
     DPICTX old;
     p_SetThreadDpiAwarenessContext = (void *)GetProcAddress(GetModuleHandleA("user32.dll"),
@@ -34,22 +35,24 @@ BOOL ResolveDpiApis(void)
 }
 
 /* stage-local pixel from a physical screen point; FALSE if outside */
-BOOL PhysToStage(const XSHARED *x, POINT p, POINT *s)
+BOOL PhysToStage(const SHARED *shared, POINT p, POINT *s)
 {
-    int dw = x->dest.right - x->dest.left, dh = x->dest.bottom - x->dest.top;
-    LONG px = p.x - x->org.x - x->dest.left, py = p.y - x->org.y - x->dest.top;
+    int dw = shared->dest.right - shared->dest.left;
+    int dh = shared->dest.bottom - shared->dest.top;
+    LONG px = p.x - shared->org.x - shared->dest.left;
+    LONG py = p.y - shared->org.y - shared->dest.top;
     BOOL in = px >= 0 && py >= 0 && px < dw && py < dh;
     /* floor(px * sw / dw) for both signs: C division truncates towards zero,
      * so negatives round up instead (ceil of the negated value). Outside the
      * stage the mapping keeps going past the edge. */
-    s->x = px >= 0 ? px * x->sw / dw : -((-px * x->sw + dw - 1) / dw);
-    s->y = py >= 0 ? py * x->sh / dh : -((-py * x->sh + dh - 1) / dh);
+    s->x = px >= 0 ? px * shared->sw / dw : -((-px * shared->sw + dw - 1) / dw);
+    s->y = py >= 0 ? py * shared->sh / dh : -((-py * shared->sh + dh - 1) / dh);
     return in;
 }
 
 /* ---- the helper process ------------------------------------------------------ */
 
-static XSHARED *g_x;            /* shared block, from StartHelper to StopHelper;
+static SHARED *g_shared;        /* shared block, from StartHelper to StopHelper;
                                  * stays (unused) once the helper failed */
 static HANDLE g_map;            /* its mapping: kept open, as the block's name
                                  * exists only while a handle to it is open */
@@ -60,13 +63,13 @@ static int g_fallback;          /* FALLBACK_*: the helper can't run */
 
 /* TRUE while the helper's window is up: FALSE before it appears and after
  * the helper ended */
-#define HELPER_SHOWN (g_x && IsWindow(g_x->cover))
+#define HELPER_SHOWN (g_shared && IsWindow(g_shared->cover))
 
 static void StopHelper(void)
 {
-    XSHARED *x = g_x;
-    g_x = NULL;   /* before the block goes away */
-    UnmapViewOfFile(x);
+    SHARED *shared = g_shared;
+    g_shared = NULL;   /* before the block goes away */
+    UnmapViewOfFile(shared);
     CloseHandle(g_map);      /* both set anew by StartHelper */
     CloseHandle(g_helper);
 }
@@ -78,7 +81,7 @@ static void StartHelper(void)
     MONITORINFO mi;
     DPICTX old;
     RECT cr;
-    BOOL ok;
+    BOOL gotMonitor, started;
     int mw, mh, dw, dh;
     char name[64], dll[MAX_PATH], cmd[3 * MAX_PATH], layer[512];
     DWORD hadLayer;
@@ -91,49 +94,49 @@ static void StartHelper(void)
         return;
     GetClientRect(stage, &cr);
     if (cr.right < 64 || cr.bottom < 48)
-        return;   /* not set up yet */
+        return;   /* not given its size yet: no movie has a stage this small */
     mi.cbSize = sizeof(mi);
     old = p_SetThreadDpiAwarenessContext(DPI_CTX_PER_MONITOR_V2);
-    ok = GetMonitorInfoA(MonitorFromWindow(top, MONITOR_DEFAULTTONEAREST), &mi);
+    gotMonitor = GetMonitorInfoA(MonitorFromWindow(top, MONITOR_DEFAULTTONEAREST), &mi);
     p_SetThreadDpiAwarenessContext(old);
 
     /* the shared block: a new name per helper, so a new helper never opens
      * the block of one that is still ending; MapViewOfFile(NULL) fails, so
      * one test covers both calls */
     wsprintfA(name, "ElementsNT_%lu_%d", GetCurrentProcessId(), ++gen);
-    g_map = ok ? CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE,
-                                    0, sizeof(XSHARED), name)
-               : NULL;
-    g_x = (XSHARED *)MapViewOfFile(g_map, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(XSHARED));
-    if (!g_x) {
+    g_map = gotMonitor ? CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE,
+                                            0, sizeof(SHARED), name)
+                       : NULL;
+    g_shared = (SHARED *)MapViewOfFile(g_map, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(SHARED));
+    if (!g_shared) {
         g_fallback = FALLBACK_PENDING;
         return;
     }
 
     /* the layout: the stage, as large as the monitor allows */
-    ZeroMemory(g_x, sizeof(*g_x));
-    g_x->top = top;
-    g_x->stage = stage;
-    g_x->sw = cr.right;
-    g_x->sh = cr.bottom;
-    g_x->mode = g_mode;
+    ZeroMemory(g_shared, sizeof(*g_shared));
+    g_shared->top = top;
+    g_shared->stage = stage;
+    g_shared->sw = cr.right;
+    g_shared->sh = cr.bottom;
+    g_shared->mode = g_mode;
     mw = mi.rcMonitor.right - mi.rcMonitor.left;
     mh = mi.rcMonitor.bottom - mi.rcMonitor.top;
-    if (mw * g_x->sh >= mh * g_x->sw) {
+    if (mw * g_shared->sh >= mh * g_shared->sw) {
         dh = mh;
-        dw = mh * g_x->sw / g_x->sh;
+        dw = mh * g_shared->sw / g_shared->sh;
     } else {
         dw = mw;
-        dh = mw * g_x->sh / g_x->sw;
+        dh = mw * g_shared->sh / g_shared->sw;
     }
-    g_x->mw = mw;
-    g_x->mh = mh;
-    g_x->org.x = mi.rcMonitor.left;
-    g_x->org.y = mi.rcMonitor.top;
-    g_x->dest.left = (mw - dw) / 2;
-    g_x->dest.top = (mh - dh) / 2;
-    g_x->dest.right = g_x->dest.left + dw;
-    g_x->dest.bottom = g_x->dest.top + dh;
+    g_shared->mw = mw;
+    g_shared->mh = mh;
+    g_shared->org.x = mi.rcMonitor.left;
+    g_shared->org.y = mi.rcMonitor.top;
+    g_shared->dest.left = (mw - dw) / 2;
+    g_shared->dest.top = (mh - dh) / 2;
+    g_shared->dest.right = g_shared->dest.left + dw;
+    g_shared->dest.bottom = g_shared->dest.top + dh;
 
     /* "<system dir>\rundll32.exe" "<this file>",ElementsNTHelper <map>;
      * WOW64 redirects system32 to the 32-bit SysWOW64 on 64-bit Windows */
@@ -150,10 +153,10 @@ static void StartHelper(void)
     /* the helper must stay in true colour: no 8-bit layer for it */
     hadLayer = GetEnvironmentVariableA("__COMPAT_LAYER", layer, sizeof(layer));
     SetEnvironmentVariableA("__COMPAT_LAYER", NULL);
-    ok = CreateProcessA(NULL, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
+    started = CreateProcessA(NULL, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
     if (hadLayer && hadLayer < sizeof(layer))
         SetEnvironmentVariableA("__COMPAT_LAYER", layer);
-    if (!ok) {
+    if (!started) {
         g_fallback = FALLBACK_PENDING;   /* the block stays unused */
         return;
     }
@@ -162,23 +165,26 @@ static void StartHelper(void)
     g_helper = pi.hProcess;
 }
 
-/* something was drawn: if it went to the stage, tell the helper */
+/* Called after every drawing call; drawing into memory DCs (no window) is
+ * ignored. Starts the helper on the first drawing once the stage is set up,
+ * and anew after Director recreated its stage. Notices when the helper
+ * ended (fallback). Marks the stage dirty for the helper. */
 static void Drawn(HDC dc)
 {
     HWND w = WindowFromDC(dc);
     if (!w || g_fallback)
         return;
-    if (g_x && !IsWindow(g_x->stage)) {
+    if (g_shared && !IsWindow(g_shared->stage)) {
         StopHelper();   /* Director made a new stage window: start over;
                          * the old helper ends by itself */
-    } else if (g_x && WaitForSingleObject(g_helper, 0) == WAIT_OBJECT_0) {
+    } else if (g_shared && WaitForSingleObject(g_helper, 0) == WAIT_OBJECT_0) {
         g_fallback = FALLBACK_PENDING;   /* the helper ended (blocked, crashed) */
         return;
     }
-    if (!g_x)
+    if (!g_shared)
         StartHelper();
-    if (g_x && w == g_x->stage)
-        g_x->dirty = 1;
+    if (g_shared && w == g_shared->stage)
+        g_shared->dirty = 1;
 }
 
 /* Once the helper can't run: switch the display as in "switch" mode, and
@@ -260,8 +266,12 @@ static BOOL WINAPI Hook_StretchBlt(HDC d, int x, int y, int w, int h,
     return r;
 }
 
-/* Pass on the colour depth only, never the resolution, and report success.
- * After a fallback, pass everything on, as in "switch" mode. */
+/* Director imports ChangeDisplaySettingsA (hooked without keeping the old
+ * target) and looks up ...ExA through GetProcAddress (hooked below). Both
+ * end here and reach Windows through this module's own import, which is not
+ * hooked. Pass on a reset (dm NULL) and the colour depth of a mode, never
+ * the resolution, and report success. After a fallback, pass everything on,
+ * as in "switch" mode. */
 static LONG WINAPI Hook_ChangeDisplaySettingsExA(LPCSTR dev, DEVMODEA *dm, HWND w, DWORD f, LPVOID p)
 {
     DEVMODEA d;
@@ -270,7 +280,7 @@ static LONG WINAPI Hook_ChangeDisplaySettingsExA(LPCSTR dev, DEVMODEA *dm, HWND 
     if (!dm) {
         ChangeDisplaySettingsExA(dev, NULL, w, f, p);
     } else if (dm->dmFields & DM_BITSPERPEL) {
-        DepthMode(&d, dm->dmBitsPerPel);
+        DepthOnlyMode(&d, dm->dmBitsPerPel);
         ChangeDisplaySettingsExA(dev, &d, w, f, p);
     }
     return DISP_CHANGE_SUCCESSFUL;
@@ -291,8 +301,10 @@ static FARPROC WINAPI Hook_GetProcAddress(HMODULE m, LPCSTR name)
     return r;
 }
 
-/* In a per-monitor-aware thread GetCursorPos and SetCursorPos use
- * physical pixels. */
+/* While the helper is shown: the stage pixel under the cursor on the scaled
+ * picture, as the screen point where that pixel is on Director's own
+ * (hidden) stage. Read in a per-monitor-aware thread, so the cursor is in
+ * physical pixels like the SHARED layout. */
 static BOOL WINAPI Hook_GetCursorPos(LPPOINT out)
 {
     POINT p, s, o;
@@ -305,9 +317,9 @@ static BOOL WINAPI Hook_GetCursorPos(LPPOINT out)
     p_SetThreadDpiAwarenessContext(old);
     if (!ok)
         return Real_GetCursorPos(out);
-    PhysToStage(g_x, p, &s);
+    PhysToStage(g_shared, p, &s);
     o.x = o.y = 0;
-    ClientToScreen(g_x->stage, &o);   /* where Director's stage really is */
+    ClientToScreen(g_shared->stage, &o);   /* where Director's stage really is */
     out->x = o.x + s.x;
     out->y = o.y + s.y;
     return TRUE;
@@ -325,14 +337,15 @@ BOOL WINAPI SetGameCursorPos(int x, int y)
     if (!HELPER_SHOWN)
         return SetCursorPos(x, y);
     o.x = o.y = 0;
-    ClientToScreen(g_x->stage, &o);
-    dw = g_x->dest.right - g_x->dest.left;
-    dh = g_x->dest.bottom - g_x->dest.top;
+    ClientToScreen(g_shared->stage, &o);
+    dw = g_shared->dest.right - g_shared->dest.left;
+    dh = g_shared->dest.bottom - g_shared->dest.top;
     /* the centre of stage pixel (x - o.x, y - o.y) on the scaled picture,
      * in physical screen pixels */
     old = p_SetThreadDpiAwarenessContext(DPI_CTX_PER_MONITOR_V2);
-    r = SetCursorPos(g_x->org.x + g_x->dest.left + ((x - o.x) * dw + dw / 2) / g_x->sw,
-                     g_x->org.y + g_x->dest.top + ((y - o.y) * dh + dh / 2) / g_x->sh);
+    r = SetCursorPos(
+        g_shared->org.x + g_shared->dest.left + ((x - o.x) * dw + dw / 2) / g_shared->sw,
+        g_shared->org.y + g_shared->dest.top + ((y - o.y) * dh + dh / 2) / g_shared->sh);
     p_SetThreadDpiAwarenessContext(old);
     return r;
 }
@@ -340,10 +353,10 @@ BOOL WINAPI SetGameCursorPos(int x, int y)
 static HWND WINAPI Hook_WindowFromPoint(POINT p)
 {
     HWND w = Real_WindowFromPoint(p);
-    if (HELPER_SHOWN && w == g_x->cover) {   /* look through the helper's window */
+    if (HELPER_SHOWN && w == g_shared->cover) {   /* look through the helper's window */
         RECT r;
-        GetWindowRect(g_x->stage, &r);
-        w = PtInRect(&r, p) ? g_x->stage : GetParent(g_x->stage);
+        GetWindowRect(g_shared->stage, &r);
+        w = PtInRect(&r, p) ? g_shared->stage : GetParent(g_shared->stage);
     }
     return w;
 }
@@ -372,8 +385,8 @@ static BOOL WINAPI Hook_PeekMessageA(LPMSG msg, HWND w, UINT a, UINT b, UINT f)
 /* the helper shows Director's cursor over its window */
 static HCURSOR WINAPI Hook_SetCursor(HCURSOR c)
 {
-    if (g_x)
-        g_x->cursor = c;
+    if (g_shared)
+        g_shared->cursor = c;
     return Real_SetCursor(c);
 }
 
@@ -382,7 +395,7 @@ static HCURSOR WINAPI Hook_SetCursor(HCURSOR c)
 BOOL InstallScaling(BYTE *exe)
 {
     DEVMODEA d;
-    if (!ResolveDpiApis())
+    if (!HasPerMonitorDpiV2())
         return FALSE;
     HOOK("GDI32.dll", BitBlt);
     HOOK("GDI32.dll", PatBlt);
@@ -397,8 +410,10 @@ BOOL InstallScaling(BYTE *exe)
     HOOK("USER32.dll", PeekMessageA);
     HookImport(exe, "USER32.dll", "ChangeDisplaySettingsA", Hook_ChangeDisplaySettingsA);
     /* 256 colours from the start: the Japanese and Dutch movies check the
-     * colour depth instead of asking for it */
-    DepthMode(&d, 8);
+     * colour depth instead of asking for it. Nothing to restore at exit:
+     * from Windows 10 1703 on, 8 bpp exists only as the 8-bit layer's
+     * emulation for this process. */
+    DepthOnlyMode(&d, 8);
     ChangeDisplaySettingsA(&d, CDS_FULLSCREEN);
     return TRUE;
 }

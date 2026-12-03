@@ -47,7 +47,7 @@ static DWORD ExeCrc32(void)
     return crc;
 }
 
-BOOL KnownProjector(void)
+BOOL FindProjector(void)
 {
     BYTE *exe = (BYTE *)GetModuleHandleA(NULL);
     IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(exe + ((IMAGE_DOS_HEADER *)exe)->e_lfanew);
@@ -66,8 +66,9 @@ BOOL KnownProjector(void)
     return FALSE;
 }
 
-/* the call to IsWindowsNT() becomes "xor eax,eax": not NT; FALSE if the
- * bytes there are not the expected ones, e.g. already patched */
+/* The 5-byte call to IsWindowsNT() becomes "xor eax,eax" and three nops:
+ * not NT. FALSE if the bytes there are not the expected ones, e.g. already
+ * patched. */
 BOOL PatchNtGate(void)
 {
     BYTE *p = (BYTE *)GetModuleHandleA(NULL) + g_projector->gate;
@@ -78,9 +79,9 @@ BOOL PatchNtGate(void)
             return FALSE;
     if (!VirtualProtect(p, 5, PAGE_EXECUTE_READWRITE, &old))
         return FALSE;
-    p[0] = 0x33;
+    p[0] = 0x33;                  /* xor eax,eax */
     p[1] = 0xC0;
-    p[2] = p[3] = p[4] = 0x90;
+    p[2] = p[3] = p[4] = 0x90;    /* nop */
     VirtualProtect(p, 5, old, &old);
     return TRUE;
 }

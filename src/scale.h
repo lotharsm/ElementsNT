@@ -1,33 +1,36 @@
 /*
  * Shared by the game side (scale.c) and the helper process (helper.c,
- * render.c) of the modes that keep the desktop resolution.
+ * d3d.c) of the modes that keep the desktop resolution.
  */
 /* the DPI_AWARENESS_CONTEXT values of Windows 10, defined here so the code
  * doesn't need its headers; p_SetThreadDpiAwarenessContext is looked up by
- * ResolveDpiApis (scale.c), as Windows 2000 lacks it */
+ * HasPerMonitorDpiV2 (scale.c), as Windows 2000 lacks it */
 typedef HANDLE DPICTX;
 #define DPI_CTX_UNAWARE        ((DPICTX)-1)
 #define DPI_CTX_PER_MONITOR_V2 ((DPICTX)-4)
 extern DPICTX (WINAPI *p_SetThreadDpiAwarenessContext)(DPICTX);
 
-/* one block of shared memory, created by the game, used by both */
+/* One block of shared memory, created by the game, used by both. The game
+ * fills in everything before it starts the helper; the fields marked
+ * "game:" or "helper:" change later, written by that side only. */
 typedef struct {
-    HWND top, stage;            /* Director's windows (game) */
+    HWND top, stage;            /* Director's main window and stage */
     LONG sw, sh;                /* stage size */
     LONG mw, mh;                /* monitor size, physical pixels */
     POINT org;                  /* monitor origin, physical screen */
-    RECT dest;                  /* stage rectangle in helper window pixels */
+    RECT dest;                  /* stage rectangle in cover window pixels */
     volatile LONG dirty;        /* game: stage was drawn to */
     volatile HCURSOR cursor;    /* game: what Director last asked for */
-    volatile HWND cover;        /* helper: its window, once it exists */
+    volatile HWND cover;        /* helper: its monitor-sized window over the
+                                 * game (the "cover"), once it exists */
     int mode;                   /* MODE_SMOOTH, MODE_CRT or MODE_NATIVE */
-} XSHARED;
+} SHARED;
 
 /* scale.c */
-BOOL ResolveDpiApis(void);
-BOOL PhysToStage(const XSHARED *x, POINT p, POINT *s);
+BOOL HasPerMonitorDpiV2(void);   /* also sets p_SetThreadDpiAwarenessContext */
+BOOL PhysToStage(const SHARED *shared, POINT p, POINT *s);
 
-/* render.c: Direct3D presentation for "smooth" and "crt" */
-BOOL D3DInit(HWND cover, const XSHARED *x);
+/* d3d.c: Direct3D presentation for "smooth" and "crt" */
+BOOL D3DInit(HWND cover, const SHARED *shared);
 BOOL D3DPresent(const void *bits);
 void D3DRelease(void);

@@ -148,9 +148,9 @@ static HMODULE WINAPI Hook_LoadLibraryA(LPCSTR name)
 
 /* ---- free disk space ----------------------------------------------------------
  * Before it unpacks the Xtras embedded in a projector (Italian release),
- * Director checks the free space on the TEMP drive. Its 32-bit sum overflows
- * on large disks and it stops with "Problem opening ... -34" (disk full).
- * Report at most 2 GB, as Windows 95 did.
+ * Director checks the free space on the TEMP drive. Its 32-bit arithmetic
+ * overflows on large disks and it stops with "Problem opening ... -34"
+ * (disk full). Report at most 2 GB, as Windows 95 did.
  */
 static BOOL (WINAPI *Real_GetDiskFreeSpaceA)(LPCSTR, LPDWORD, LPDWORD, LPDWORD, LPDWORD);
 
@@ -161,8 +161,8 @@ static BOOL WINAPI Hook_GetDiskFreeSpaceA(LPCSTR root, LPDWORD spc, LPDWORD bps,
     if (!Real_GetDiskFreeSpaceA(root, spc, bps, freeCl, totalCl))
         return FALSE;
     if (spc && bps && *spc && *bps) {
-        /* 0x7FFF8000: 2 GB minus 32 KB, so Director's 32-bit sum stays
-         * below 2^31 */
+        /* 0x7FFF8000 = 65535 clusters x 32 KB: 2 GB minus 32 KB, so
+         * Director's 32-bit result stays below 2^31 */
         max = 0x7FFF8000 / (*spc * *bps);
         if (freeCl && *freeCl > max)
             *freeCl = max;
@@ -173,8 +173,8 @@ static BOOL WINAPI Hook_GetDiskFreeSpaceA(LPCSTR root, LPDWORD spc, LPDWORD bps,
 }
 
 /* All known projectors import every function hooked here and in scale.c.
- * TRUE if the scaling hooks are in place (should the helper fail later,
- * scale.c switches the display itself). */
+ * TRUE if the scaling hooks are in place, so the picture is scaled; should
+ * the helper fail later, scale.c switches the display itself. */
 BOOL InstallHooks(void)
 {
     BYTE *exe = (BYTE *)GetModuleHandleA(NULL);
