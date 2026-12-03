@@ -60,24 +60,6 @@ mode=crt
 Windows, the game uses `switch` instead. A misspelled mode counts as
 `smooth`.
 
-## What to expect
-
-- **The first start can take a moment longer.** If Windows doesn't offer the
-  game 256 colours yet, ElementsNT starts the game a second time with
-  Windows' 256-colour compatibility setting. Windows remembers the setting,
-  so later starts are quick. Windows 7 and older can't remember it; there
-  this can happen at every start, which costs only a moment.
-- **The picture may fill the screen 1 to 10 seconds late** the first time
-  after you install or update ElementsNT, while Windows checks the new file.
-- **A second program, `rundll32.exe`, runs while you play.** It draws the
-  scaled picture and ends with the game.
-- **If security software blocks `rundll32.exe`,** the game switches the
-  monitor to 640x480 (like `switch` mode) and carries on.
-- **"Invalid projector file":** the game's folder path is too long.
-  Director, the engine the game is built on, accepts at most 126
-  characters in the full path of the game program. Move the game to a
-  shorter path, such as `C:\Games\Elements`.
-
 ## Building
 
 You need Visual Studio 2017 or newer (the free Community edition is fine)
