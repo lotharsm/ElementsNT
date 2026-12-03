@@ -1,7 +1,8 @@
 /*
- * ElementsNT - runs the Director 6 projector of "Masters of the Elements"
- * on Windows NT (2000 and newer). Installed as Xtras\ElementsNT.x32, the
- * projector loads it with its Xtras and DllMain does the rest:
+ * ElementsNT - runs the Director 6 projector of all official releases and
+ * variants of "Meesters van Macht" on Windows NT, starting with Windows
+ * 2000; up to and including Windows 11. Installed as Xtras\ElementsNT.x32,
+ * the projector loads it with its Xtras and DllMain does the rest:
  *   projector.c   recognise the projector, patch its NT check
  *   hooks.c       redirect some of its imports (LoadLibraryA, palette,
  *                 free disk space)
