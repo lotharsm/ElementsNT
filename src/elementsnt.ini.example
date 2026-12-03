@@ -1,0 +1,11 @@
+; Optional. To use, copy next to the game's projector (MVM.EXE or mde.exe) as
+; elementsnt.ini. The environment variable ELEMENTSNT_MODE overrides it.
+;   smooth  (default) keep the desktop resolution and scale the picture,
+;           filtered on the graphics card (bicubic); needs Windows 10 1703
+;           or newer, otherwise "switch" is used
+;   crt     like smooth, but with scanlines and a mask like a CRT monitor
+;   native  like smooth, but with hard pixels
+;   switch  640x480 at 256 colours while the game runs
+;   off     leave the display and colour depth as they are
+[display]
+mode=smooth

@@ -1,0 +1,13 @@
+LIBRARY ElementsNT
+EXPORTS
+    MyLoadLibrary32              @1
+    ThunkCallFixed32             @2
+    ThunkCallGeneral32           @3
+    ThunkFreeLibrary32           @4
+    ThunkFreeXMethHandle32       @5
+    ThunkGetXMethData32          @6
+    ThunkGetXMethHandle32        @7
+    ThunkGetXMethResource32      @8
+    ThunkGetXMethSize32          @9
+    ThunkGetXObjectProcAddress32 @10
+    ElementsNTHelper             @11

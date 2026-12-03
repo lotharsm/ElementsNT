@@ -1,0 +1,3 @@
+XMETHTABLE RCDATA "xmethtable.bin"
+BICUBIC    RCDATA "bicubic.cso"
+CRT        RCDATA "crt.cso"
