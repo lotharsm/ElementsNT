@@ -3,11 +3,16 @@
 Play all official releases and variants of "Meesters van Macht" on Windows
 2000 and newer, including Windows 10 and 11.
 
-On these systems the game normally can't move the mouse cursor, shows wrong
-colours or stops with an error. ElementsNT is one small file that you put
-into the game's `XTRAS` folder. It fixes the game while it runs, so no game
-file is changed. The picture fills your screen at its normal resolution, and
-fades and other colour effects look as they did on Windows 95.
+Without ElementsNT the game can't run on these systems at all: it fails to
+load `PUTCURS.DLL`, a 16-bit DLL it needs, because Windows 2000 and newer
+lack the compatibility layer that lets the game use a 16-bit DLL.
+ElementsNT is one small file that you put into the game's `XTRAS` folder.
+It takes the place of that DLL while the game runs, so no game file is
+changed.
+
+ElementsNT also brings quality of life improvements: the picture fills your
+screen at its normal resolution, and fades and other colour effects look as
+they did on Windows 95.
 
 On Windows 95 and 98 the game runs as shipped and doesn't need ElementsNT.
 

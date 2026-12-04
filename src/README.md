@@ -3,8 +3,9 @@
 `ElementsNT.x32` is a 32-bit DLL that makes the Director 6 projector of all
 official releases and variants of "Meesters van Macht" run on Windows NT,
 starting with Windows 2000; up to and including Windows 11. It replaces the
-16-bit `PUTCURS` XObject and Macromedia's `xobglu32` thunk layer, and fixes
-the display and colours on modern Windows. The game files, its protected scripts
+16-bit `PUTCURS` XObject and Macromedia's `xobglu32` thunk layer, without
+which the game can't run there at all, and adds quality of life improvements
+for the display and colours. The game files, its protected scripts
 and the original `PUTCURS.DLL` stay untouched; all changes exist only in the
 running game's memory.
 
@@ -42,10 +43,18 @@ and the other stays idle.
 
 ## What it fixes
 
+Without the X32 the game can't run at all on Windows NT, starting with
+Windows 2000; up to and including Windows 11: it fails to load
+`PUTCURS.DLL`, because the 16-bit DLL needs the Windows 9x flat thunk, which
+these versions lack. This is the fix the game needs:
+
 - **XObjects on NT.** The projector refuses to load XObjects on NT; the X32
   lifts that and serves the XObject calls itself.
 - **PUTCURS.** The built-in copy implements `mNew`, `mDispose` and `mSet`,
   which the game uses to move the mouse cursor.
+
+## Quality of life improvements
+
 - **Display.** In `smooth`, `crt` and `native` the 640x480 stage is scaled
   to the largest 4:3 area of the monitor the game window is on, by a helper
   process (`rundll32.exe "<x32>",ElementsNTHelper`) that stays in true
