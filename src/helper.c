@@ -4,7 +4,8 @@
  * It stays in true colour and shows a monitor-sized window over the game:
  * whenever the game drew to the stage it copies the stage and shows it
  * scaled, with Direct3D (d3d.c) or GDI. It shows Director's cursor and
- * posts mouse input to the stage. It ends when the stage is gone.
+ * posts mouse input to the stage. It ends when the stage is gone, or when
+ * the display changed, for the game to start a new one.
  */
 #include "elementsnt.h"
 #include "scale.h"
@@ -49,6 +50,14 @@ static void ShowDirectorCursor(void)
 static LRESULT CALLBACK CoverProc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
     switch (m) {
+    case WM_DISPLAYCHANGE:
+        /* a new resolution, or monitors added or removed: end, and let the
+         * game start a helper for the new layout once it draws again; make
+         * it redraw */
+        h_shared->relayout = 1;
+        DestroyWindow(h);
+        RedrawWindow(h_shared->top, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN);
+        return 0;
     case WM_PAINT: {
         PAINTSTRUCT ps;
         HDC dc = BeginPaint(h, &ps);
@@ -86,8 +95,8 @@ static LRESULT CALLBACK CoverProc(HWND h, UINT m, WPARAM w, LPARAM l)
     case WM_RBUTTONDOWN: case WM_RBUTTONUP: case WM_RBUTTONDBLCLK: {
         POINT p, s;
         HWND to;
-        p.x = (short)LOWORD(l) + h_shared->org.x;
-        p.y = (short)HIWORD(l) + h_shared->org.y;
+        p.x = (short)LOWORD(l) + h_shared->mon.left;
+        p.y = (short)HIWORD(l) + h_shared->mon.top;
         /* the stage, or the window behind it outside the stage */
         to = PhysToStage(h_shared, p, &s) ? h_shared->stage : GetParent(h_shared->stage);
         if (to) {
@@ -112,6 +121,7 @@ void CALLBACK ElementsNTHelper(HWND hw, HINSTANCE hi, LPSTR cmd, int show)
     BITMAPINFO bi;
     WNDCLASSA wc;
     HWND cover;
+    RECT mon;
     MSG msg;
     (void)hw; (void)show;
     while (*cmd == ' ')
@@ -136,14 +146,15 @@ void CALLBACK ElementsNTHelper(HWND hw, HINSTANCE hi, LPSTR cmd, int show)
     wc.hInstance = hi;
     wc.lpszClassName = "ElementsNTCover";
     RegisterClassA(&wc);
+    mon = h_shared->mon;
     cover = CreateWindowExA(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, wc.lpszClassName, "", WS_POPUP,
-                            h_shared->org.x, h_shared->org.y, h_shared->mw, h_shared->mh,
+                            mon.left, mon.top, mon.right - mon.left, mon.bottom - mon.top,
                             h_shared->top, NULL, hi, NULL);
     if (!cover)
         return;
     h_shared->cover = cover;   /* from now on the game maps the cursor */
     /* not WS_VISIBLE: that would take rundll32's start-up show state */
-    SetWindowPos(cover, NULL, h_shared->org.x, h_shared->org.y, h_shared->mw, h_shared->mh,
+    SetWindowPos(cover, NULL, mon.left, mon.top, mon.right - mon.left, mon.bottom - mon.top,
                  SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
     h_d3d = h_shared->mode != MODE_NATIVE && D3DInit(cover, h_shared);
     /* every 15 ms, about once per frame at 60 Hz: new drawing, cursor, stage gone */

@@ -53,9 +53,10 @@ and the other stays idle.
   bilinear without pixel shader 2.0, or GDI. Mouse input is mapped back to
   stage coordinates. If Direct3D fails during play, the helper carries on
   with GDI; when Director recreates its stage window, a new helper starts
-  and tries Direct3D again. If the
-  helper can't start or dies, the X32 switches the display to 640x480 at
-  256 colours, as in `switch` mode.
+  and tries Direct3D again. When the resolution changes or monitors are
+  added or removed, the helper ends and the game starts a new one for the
+  new layout. If the helper can't start or dies, the X32 switches the
+  display to 640x480 at 256 colours, as in `switch` mode.
 - **256 colours.** The game draws with Windows' 8-bit emulation
   (`DWM8And16BitMitigation`), so palette effects such as fades and the
   GRAVITY sky look right. If 8 bpp isn't offered, the X32 starts the

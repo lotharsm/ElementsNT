@@ -39,8 +39,8 @@ BOOL PhysToStage(const SHARED *shared, POINT p, POINT *s)
 {
     int dw = shared->dest.right - shared->dest.left;
     int dh = shared->dest.bottom - shared->dest.top;
-    LONG px = p.x - shared->org.x - shared->dest.left;
-    LONG py = p.y - shared->org.y - shared->dest.top;
+    LONG px = p.x - shared->mon.left - shared->dest.left;
+    LONG py = p.y - shared->mon.top - shared->dest.top;
     BOOL in = px >= 0 && py >= 0 && px < dw && py < dh;
     /* floor(px * sw / dw) for both signs: C division truncates towards zero,
      * so negatives round up instead (ceil of the negated value). Outside the
@@ -129,10 +129,7 @@ static void StartHelper(void)
         dw = mw;
         dh = mw * g_shared->sh / g_shared->sw;
     }
-    g_shared->mw = mw;
-    g_shared->mh = mh;
-    g_shared->org.x = mi.rcMonitor.left;
-    g_shared->org.y = mi.rcMonitor.top;
+    g_shared->mon = mi.rcMonitor;
     g_shared->dest.left = (mw - dw) / 2;
     g_shared->dest.top = (mh - dh) / 2;
     g_shared->dest.right = g_shared->dest.left + dw;
@@ -167,16 +164,16 @@ static void StartHelper(void)
 
 /* Called after every drawing call; drawing into memory DCs (no window) is
  * ignored. Starts the helper on the first drawing once the stage is set up,
- * and anew after Director recreated its stage. Notices when the helper
- * ended (fallback). Marks the stage dirty for the helper. */
+ * and anew after Director recreated its stage or the display changed.
+ * Notices when the helper ended otherwise (fallback). Marks the stage dirty
+ * for the helper. */
 static void Drawn(HDC dc)
 {
     HWND w = WindowFromDC(dc);
     if (!w || g_fallback)
         return;
-    if (g_shared && !IsWindow(g_shared->stage)) {
-        StopHelper();   /* Director made a new stage window: start over;
-                         * the old helper ends by itself */
+    if (g_shared && (!IsWindow(g_shared->stage) || g_shared->relayout)) {
+        StopHelper();   /* start over; the old helper ends by itself */
     } else if (g_shared && WaitForSingleObject(g_helper, 0) == WAIT_OBJECT_0) {
         g_fallback = FALLBACK_PENDING;   /* the helper ended (blocked, crashed) */
         return;
@@ -344,8 +341,8 @@ BOOL WINAPI SetGameCursorPos(int x, int y)
      * in physical screen pixels */
     old = p_SetThreadDpiAwarenessContext(DPI_CTX_PER_MONITOR_V2);
     r = SetCursorPos(
-        g_shared->org.x + g_shared->dest.left + ((x - o.x) * dw + dw / 2) / g_shared->sw,
-        g_shared->org.y + g_shared->dest.top + ((y - o.y) * dh + dh / 2) / g_shared->sh);
+        g_shared->mon.left + g_shared->dest.left + ((x - o.x) * dw + dw / 2) / g_shared->sw,
+        g_shared->mon.top + g_shared->dest.top + ((y - o.y) * dh + dh / 2) / g_shared->sh);
     p_SetThreadDpiAwarenessContext(old);
     return r;
 }

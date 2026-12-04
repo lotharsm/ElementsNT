@@ -16,13 +16,14 @@ extern DPICTX (WINAPI *p_SetThreadDpiAwarenessContext)(DPICTX);
 typedef struct {
     HWND top, stage;            /* Director's main window and stage */
     LONG sw, sh;                /* stage size */
-    LONG mw, mh;                /* monitor size, physical pixels */
-    POINT org;                  /* monitor origin, physical screen */
+    RECT mon;                   /* the monitor, physical screen pixels */
     RECT dest;                  /* stage rectangle in cover window pixels */
     volatile LONG dirty;        /* game: stage was drawn to */
     volatile HCURSOR cursor;    /* game: what Director last asked for */
     volatile HWND cover;        /* helper: its monitor-sized window over the
                                  * game (the "cover"), once it exists */
+    volatile LONG relayout;     /* helper: the display changed, it ended:
+                                 * start a new one */
     int mode;                   /* MODE_SMOOTH, MODE_CRT or MODE_NATIVE */
 } SHARED;
 
